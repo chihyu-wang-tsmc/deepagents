@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -83,6 +86,32 @@ def test_transient_failures_are_retried() -> None:
 
     assert len(seen) == 3
     assert response.nouls["urgent"].noul == 0.9
+
+
+def test_threads_that_start_together_open_one_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    opened: list[httpx.Client] = []
+
+    class SlowToOpen(httpx.Client):
+        def __init__(self, **kwargs: object) -> None:
+            time.sleep(0.05)  # every thread arrives while the first client is still opening
+            super().__init__(**kwargs)
+            opened.append(self)
+
+    monkeypatch.setattr(httpx, "Client", SlowToOpen)
+    seen: list[httpx.Request] = []
+    classifier = SystemOneClassifier(transport=_server(seen))
+    start = threading.Barrier(8)
+
+    def ask(_: int) -> None:
+        start.wait()
+        classifier.invoke({"state": "hi", "questions": {"urgent": QUESTIONS["urgent"]}})
+
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(ask, range(8)))
+    classifier.close()
+
+    assert len(seen) == 8
+    assert len(opened) == 1
 
 
 def test_a_rejected_request_is_not_retried() -> None:

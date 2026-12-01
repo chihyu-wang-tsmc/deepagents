@@ -9,6 +9,7 @@ typed questions. One class talks to all of them; swapping models means changing 
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, cast
@@ -78,6 +79,8 @@ class SystemOneClassifier(BaseDecisionModel):
     """Optional transport for the asynchronous client, for example in tests."""
 
     _client: httpx.Client | None = PrivateAttr(default=None)
+    _client_lock: threading.Lock = PrivateAttr(default_factory=threading.Lock)
+    """One thread at a time opens or closes `_client`, so threads that start together share it."""
 
     @property
     def _provider(self) -> str:
@@ -113,9 +116,10 @@ class SystemOneClassifier(BaseDecisionModel):
 
     def close(self) -> None:
         """Close the pooled synchronous HTTP client, if one was opened."""
-        if self._client is not None:
-            self._client.close()
-            self._client = None
+        with self._client_lock:
+            client, self._client = self._client, None
+        if client is not None:
+            client.close()
 
     def _payload(self, state: State, questions: Mapping[str, Question]) -> dict[str, JsonValue]:
         payload: dict[str, JsonValue] = {
@@ -135,12 +139,18 @@ class SystemOneClassifier(BaseDecisionModel):
         return {"Authorization": f"Bearer {self.api_key.get_secret_value()}"}
 
     def _post(self, payload: dict[str, JsonValue]) -> httpx.Response | None:
-        if self._client is None:
-            self._client = httpx.Client(transport=self.transport, timeout=self.timeout)
+        client = self._pooled_client()
         try:
-            return self._client.post(self.endpoint, json=payload, headers=self._headers())
+            return client.post(self.endpoint, json=payload, headers=self._headers())
         except httpx.TransportError:
             return None
+
+    def _pooled_client(self) -> httpx.Client:
+        """The shared client, opened by the first request; requests still run in parallel."""
+        with self._client_lock:
+            if self._client is None:
+                self._client = httpx.Client(transport=self.transport, timeout=self.timeout)
+            return self._client
 
 
 async def _apost(

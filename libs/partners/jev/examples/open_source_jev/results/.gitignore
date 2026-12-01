@@ -1,0 +1,4 @@
+# Results the open-source-jev reports write here. They quote dataset prompts,
+# harmful ones included, so they are never committed.
+*
+!.gitignore

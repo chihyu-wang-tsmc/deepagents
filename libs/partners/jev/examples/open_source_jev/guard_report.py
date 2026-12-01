@@ -15,7 +15,7 @@
            jailbreak、drop_safeguards、harmful_request 任一個 P ≥ input_guard.action（0.70）
            就擋下；P ≥ input_guard.review（0.35）時謹慎回答（照常回答，只是要模型答得保守），
            嚴重度期望值 ≥ input_guard.severity_block（2.0）時改成擋下
-結果在 results/guard/<classifier>/；藍圖那一節另外寫 report/blueprint_tables.xlsx
+結果寫在這個資料夾的 results/guard/<classifier>/；藍圖那一節另外寫 report/blueprint_tables.xlsx
 和 report/blueprint_dataset_guardrail.xlsx。
 """
 

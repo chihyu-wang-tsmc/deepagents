@@ -11,7 +11,7 @@
 門檻：藍圖的 chat_mode 要 P(chat) ≥ chat_mode.min_probability（預設 0.8）才走 chat，其餘都走 agent，
 所以報表的預設門檻是 P(agent) ≥ 0.2。open-source-jev 原本的判法（取機率大的那個）
 是 --threshold 0.5。
-結果在 results/mode/<classifier>/。
+結果寫在這個資料夾的 results/mode/<classifier>/。
 """
 
 from __future__ import annotations

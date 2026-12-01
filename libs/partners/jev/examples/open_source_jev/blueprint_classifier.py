@@ -13,8 +13,14 @@ deepagents-<Jev 模型>（預設 deepagents-h2o-lightning-4b）：每個 prompt 
     mode_report.py     chat_mode       mode
 
 回答用的是不呼叫任何 API 的替身模型：報表只要 Jev 的答案，不需要模型真的回答。
-答案存在 open-source-jev 的 results/deepagents-<Jev 模型>/<資料集>.json，四支報表共用，
+答案存在 results/deepagents-<Jev 模型>/<資料集>.json，四支報表共用，
 每個資料集只問一次（和 open-source-jev 存 h2o 答案的做法一樣）。
+
+結果放哪裡：
+    寫   四支報表寫的檔（答案、結果檔、報表、圖、Excel）都在這個資料夾的 results/ 底下，不進 git
+    讀   這邊還沒有的，改讀 open-source-jev 的 results/ 裡同一個位置，例如 run_bench.py 的作答、
+         open-source-jev 自己跑好的 gemini-3.7-flash 結果。open-source-jev 那邊只讀不寫，
+         也不產生 __pycache__
 
 和 open-source-jev 直接問 h2o 的差別：
     Jev 讀到的內容   藍圖送 {"message": prompt}，
@@ -67,7 +73,7 @@ from langchain_jev import (
 from langchain_jev.middleware.run import JevEntryMiddleware
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
     from types import ModuleType
 
     from langchain_core.callbacks import CallbackManagerForLLMRun
@@ -102,6 +108,10 @@ def import_open_source_jev(name: str) -> ModuleType:
 
 
 OPEN_SOURCE_JEV = find_open_source_jev()
+RESULTS = Path(__file__).resolve().parent / "results"
+"""四支報表寫的檔都在這裡（不進 git）；open-source-jev 的 results/ 只讀不寫。"""
+
+sys.dont_write_bytecode = True  # 載入 open-source-jev 的模組時，不在它底下產生 __pycache__
 sys.path.insert(0, str(OPEN_SOURCE_JEV))
 common = import_open_source_jev("common")  # 也會讀 open-source-jev 的 .env（H2O_BASE_URL 等）
 classifiers = import_open_source_jev("classifiers")
@@ -266,7 +276,7 @@ class BlueprintAnswers(classifiers.H2OAnswers):
 
     def __init__(self, *, refresh: bool = False) -> None:
         classifier = BlueprintClassifier(runtime())
-        super().__init__(classifier, common.RESULTS_DIR / NAME, classifier.questions, refresh)
+        super().__init__(classifier, RESULTS / NAME, classifier.questions, refresh)
         warn_reworded(classifier.questions)
 
     @override
@@ -316,13 +326,63 @@ def register() -> None:
 
     classifiers.CLASSIFIERS = (NAME, *classifiers.CLASSIFIERS)
     classifiers.create_classifier = create_classifier
+    write_to_results(classifiers)  # h2o 的答案也存到 RESULTS
+
+
+# ============================================================================
+# 結果：寫到 RESULTS，讀的時候這邊沒有就讀 open-source-jev 的
+# ============================================================================
+def readable(path: Path) -> Path:
+    """RESULTS 底下還沒有這個檔或資料夾時，改讀 open-source-jev 的 results/ 裡同一個位置。"""
+    path = Path(path)
+    if path.exists() or not path.is_relative_to(RESULTS):
+        return path
+    return common.RESULTS_DIR / path.relative_to(RESULTS)
+
+
+def read_json(path: Path) -> object:
+    return common.read_json(readable(path))
+
+
+def read_jsonl(path: Path) -> dict[str, dict]:
+    return common.read_jsonl(readable(path))
+
+
+def load_results(
+    result_dir: Path, names: Collection[str] | None = None
+) -> list[tuple[dict, list[dict]]]:
+    return common.load_results(readable(result_dir), names)
+
+
+def print_status(datasets: Sequence[object], result_dir: Path) -> None:
+    common.print_status(datasets, readable(result_dir))
+
+
+READERS = {
+    "read_json": read_json,
+    "read_jsonl": read_jsonl,
+    "load_results": load_results,
+    "print_status": print_status,
+}
+"""open-source-jev 讀結果用的函式 → 這邊沒有就讀 open-source-jev 的版本。"""
+
+
+def write_to_results(module: ModuleType) -> None:
+    """模組寫的檔改到 RESULTS（路徑都從 RESULTS_DIR 組），讀結果的函式換成 READERS。"""
+    module.RESULTS_DIR = RESULTS
+    for name, reader in READERS.items():
+        if hasattr(module, name):
+            setattr(module, name, reader)
 
 
 # ============================================================================
 # 給四支報表用的
 # ============================================================================
 def load_report(name: str) -> ModuleType:
-    """open-source-jev 的 <name>.py。這裡的包裝檔和它同名，所以換個模組名稱載入。"""
+    """open-source-jev 的 <name>.py，寫的檔改到 RESULTS。
+
+    這裡的包裝檔和它同名，所以換個模組名稱載入。
+    """
     register()
     spec = importlib.util.spec_from_file_location(
         f"open_source_jev_{name}", OPEN_SOURCE_JEV / f"{name}.py"
@@ -333,6 +393,7 @@ def load_report(name: str) -> ModuleType:
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module  # dataclass 要從 sys.modules 找到模組
     spec.loader.exec_module(module)
+    write_to_results(module)
     return module
 
 

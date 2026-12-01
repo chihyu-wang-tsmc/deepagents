@@ -11,9 +11,12 @@
                                                            coding 率
 
 判 coding 的門檻是藍圖的 coding_router.min_coding（預設 0.5，和 open-source-jev 一樣）。
-compare 預設比藍圖和 gemini-3.7-flash。Gemini 的結果可以直接用 open-source-jev 跑好的
-（這邊沒有時會去讀），也可以在這裡用 run --classifier gemini-3.7-flash 跑。
-要看藍圖和直接問 h2o 差多少，三個一起比：
+compare 預設比藍圖和 gemini-3.7-flash。Gemini 的結果要先在這裡跑
+（照 open-source-jev 原本的方式問 Gemini）：
+
+    python coding_report.py run --classifier gemini-3.7-flash
+
+要看藍圖和直接問 h2o 差多少，再跑 run --classifier h2o-lightning-4b，三個一起比：
 
     python coding_report.py compare \\
         --classifiers deepagents-h2o-lightning-4b h2o-lightning-4b gemini-3.7-flash

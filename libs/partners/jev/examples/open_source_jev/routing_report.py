@@ -9,8 +9,8 @@ model_route 決定每題送 fast 還是 powerful model，看省多少錢、掉�
     python routing_report.py multi-fast  --fast M M ... [--bench ...]   powerful 固定、比好幾個 fast
 
 route_p（該送 powerful 的機率）是藍圖的 model_route；還沒問過的題目，report 和 multi-fast 會先問。
-fast 和 powerful 的作答讀 open-source-jev 的 run_bench.py 寫的 results/<benchmark>/<model>.jsonl
-（只讀），要先照 open-source-jev 的說明跑好。
+fast 和 powerful 的作答讀這個資料夾的 results/<benchmark>/<model>.jsonl，
+先用這裡的 run_bench.py 產生，例如 python run_bench.py all answer --model gemma-4-31b。
 藍圖的 model_router 送機率高的那個 model，就是曲線上 τ = 0.5 的點（混淆矩陣也是 τ = 0.5）。
 結果寫在這個資料夾的 results/routing/<藍圖的 classifier>/<fast>/。
 """
